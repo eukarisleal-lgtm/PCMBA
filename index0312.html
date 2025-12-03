@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TécnicoFlow - Gestión Profesional</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-purple-50 min-h-screen">
+  <div id="app" class="p-4"></div>
+
+  <script>
+    let state = {
+      vistaActual: 'home',
+      mensajes: [],
+      inputTexto: '',
+      isTyping: false,
+      paso: 0,
+      datosPresupuesto: {},
+      trabajos: [
+        { id: 1, cliente: 'Carlos Rodríguez', servicio: 'Instalación aire acondicionado', fecha: '2024-12-05', hora: '10:00', estado: 'pendiente', direccion: 'Av. Corrientes 1234', precio: 45000 },
+        { id: 2, cliente: 'María González', servicio: 'Reparación heladera', fecha: '2024-12-05', hora: '14:30', estado: 'confirmado', direccion: 'Av. Santa Fe 5678', precio: 15000 },
+        { id: 3, cliente: 'Juan Martínez', servicio: 'Mantenimiento split', fecha: '2024-12-06', hora: '09:00', estado: 'completado', direccion: 'Av. Rivadavia 9012', precio: 12000 }
+      ],
+      transacciones: [
+        { id: 1, tipo: 'ingreso', concepto: 'Instalación aire - Carlos R.', monto: 45000, fecha: '2024-12-01' },
+        { id: 2, tipo: 'egreso', concepto: 'Repuestos heladera', monto: 8500, fecha: '2024-12-01' },
+        { id: 3, tipo: 'ingreso', concepto: 'Reparación - María G.', monto: 15000, fecha: '2024-12-02' },
+        { id: 4, tipo: 'egreso', concepto: 'Combustible', monto: 3000, fecha: '2024-12-02' },
+        { id: 5, tipo: 'ingreso', concepto: 'Mantenimiento - Juan M.', monto: 12000, fecha: '2024-12-03' },
+        { id: 6, tipo: 'egreso', concepto: 'Herramientas', monto: 15000, fecha: '2024-12-03' }
+      ],
+      clientesPrecargados: [
+        { id: 1, nombre: 'Carlos Rodríguez', direccion: 'Av. Corrientes 1234, CABA', telefono: '11 5555-1234' },
+        { id: 2, nombre: 'María González', direccion: 'Av. Santa Fe 5678, CABA', telefono: '11 5555-5678' },
+        { id: 3, nombre: 'Juan Martínez', direccion: 'Av. Rivadavia 9012, CABA', telefono: '11 5555-9012' }
+      ]
+    };
+
+    function formatearMoneda(numero) {
+      return numero.toLocaleString('es-AR');
+    }
+
+    function formatearFecha(fecha) {
+      return new Date(fecha).toLocaleDateString('es-AR');
+    }
+
+    function calcularFinanzas() {
+      const ingresos = state.transacciones.filter(t => t.tipo === 'ingreso').reduce((sum, t) => sum + t.monto, 0);
+      const egresos = state.transacciones.filter(t => t.tipo === 'egreso').reduce((sum, t) => sum + t.monto, 0);
+      return { ingresos, egresos, balance: ingresos - egresos };
+    }
+
+    function cambiarEstadoTrabajo(id, nuevoEstado) {
+      state.trabajos = state.trabajos.map(t => t.id === id ? {...t, estado: nuevoEstado} : t);
+      render();
+    }
+
+    function cambiarVista(vista) {
+      state.vistaActual = vista;
+      render();
+    }
+
+    function agregarMensaje(tipo, texto) {
+      state.mensajes.push({
+        id: Date.now() + Math.random(),
+        tipo,
+        texto,
+        timestamp: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+      });
+      render();
+      setTimeout(() => {
+        const container = document.getElementById('mensajes-container');
+        if (container) container.scrollTop = container.scrollHeight;
+      }, 100);
+    }
+
+    function iniciarAsistente() {
+      state.vistaActual = 'asistente';
+      state.paso = 1;
+      state.datosPresupuesto = {};
+      state.mensajes = [];
+      const listaClientes = state.clientesPrecargados.map((c, idx) => `${idx + 1}. ${c.nombre} - ${c.direccion}`).join('\n');
+      agregarMensaje('asistente', `¡Hola! 👋 Voy a ayudarte a crear un presupuesto rápido.\n\nPaso 1: Seleccioná un cliente o escribí "NUEVO" para uno nuevo:\n\n${listaClientes}\n\nRespondé con el número (1, 2, 3) o "NUEVO"`);
+    }
+
+    async function procesarRespuesta(respuesta) {
+      if (!respuesta.trim()) return;
+      agregarMensaje('usuario', respuesta);
+      state.inputTexto = '';
+      state.isTyping = true;
+      render();
+      await new Promise(resolve => setTimeout(resolve, 800));
+
+      let mensajeIA = '';
+      const nuevosDatos = { ...state.datosPresupuesto };
+
+      switch (state.paso) {
+        case 1:
+          const numero = parseInt(respuesta);
+          if (numero >= 1 && numero <= 3) {
+            const cliente = state.clientesPrecargados[numero - 1];
+            nuevosDatos.cliente = cliente.nombre;
+            nuevosDatos.direccion = cliente.direccion;
+            nuevosDatos.telefono = cliente.telefono;
+            mensajeIA = `✅ Cliente seleccionado: ${cliente.nombre}\n📍 ${cliente.direccion}\n\nPaso 2: ¿Qué trabajo vas a realizar?\n\nEjemplos:\n• Instalación de aire acondicionado\n• Reparación eléctrica\n• Mantenimiento de heladera`;
+            state.paso = 2;
+          } else if (respuesta.toLowerCase().includes('nuevo')) {
+            mensajeIA = 'Paso 2: Escribí el nombre del nuevo cliente:';
+            state.paso = 1.5;
+          } else {
+            mensajeIA = 'Por favor, respondé con un número (1, 2, 3) o "NUEVO"';
+            state.isTyping = false;
+            agregarMensaje('asistente', mensajeIA);
+            return;
+          }
+          break;
+
+        case 1.5:
+          nuevosDatos.cliente = respuesta;
+          mensajeIA = `Paso 3: Dirección de ${respuesta}:`;
+          state.paso = 1.6;
+          break;
+
+        case 1.6:
+          nuevosDatos.direccion = respuesta;
+          mensajeIA = 'Paso 4: Teléfono:';
+          state.paso = 1.7;
+          break;
+
+        case 1.7:
+          nuevosDatos.telefono = respuesta;
+          mensajeIA = `✅ Cliente registrado: ${nuevosDatos.cliente}\n\nPaso 5: ¿Qué trabajo vas a realizar?`;
+          state.paso = 2;
+          break;
+
+        case 2:
+          nuevosDatos.tipoTrabajo = respuesta;
+          mensajeIA = `Entendido: "${respuesta}"\n\nPaso 3: ¿Cuánto vas a cobrar por tu mano de obra? (solo el número, ejemplo: 25000)`;
+          state.paso = 3;
+          break;
+
+        case 3:
+          nuevosDatos.manoDeObra = parseFloat(respuesta.replace(/[^0-9]/g, '') || '0');
+          mensajeIA = `Mano de obra: $${formatearMoneda(nuevosDatos.manoDeObra)}\n\nPaso 4: ¿Incluye materiales?\n\nSi NO incluye, escribí "NO"\n\nSi SÍ incluye, listá los materiales así:\nAire Split - 1 - 45000\nCaño cobre - 3mts - 4500\nSoporte - 1 - 3500`;
+          state.paso = 4;
+          break;
+
+        case 4:
+          if (respuesta.toLowerCase().includes('no')) {
+            nuevosDatos.materiales = [];
+            nuevosDatos.total = nuevosDatos.manoDeObra;
+          } else {
+            const lineas = respuesta.split('\n').filter(l => l.trim());
+            nuevosDatos.materiales = lineas.map((linea, idx) => {
+              const partes = linea.split('-').map(p => p.trim());
+              return {
+                id: idx + 1,
+                nombre: partes[0] || 'Material',
+                cantidad: partes[1] || '1',
+                precio: parseFloat(partes[2]?.replace(/[^0-9]/g, '') || '0')
+              };
+            });
+            const totalMateriales = nuevosDatos.materiales.reduce((sum, m) => sum + m.precio, 0);
+            nuevosDatos.total = totalMateriales + nuevosDatos.manoDeObra;
+          }
+          
+          nuevosDatos.numeroPresupuesto = `PRE-${Date.now().toString().slice(-6)}`;
+          nuevosDatos.fechaEmision = new Date().toLocaleDateString('es-AR');
+          nuevosDatos.fechaVencimiento = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toLocaleDateString('es-AR');
+          
+          const totalMats = nuevosDatos.materiales ? nuevosDatos.materiales.reduce((s, m) => s + m.precio, 0) : 0;
+          mensajeIA = `✅ ¡Presupuesto listo!\n\nRESUMEN:\n📋 Cliente: ${nuevosDatos.cliente}\n🏠 Trabajo: ${nuevosDatos.tipoTrabajo}\n${totalMats > 0 ? `💵 Materiales: $${formatearMoneda(totalMats)}\n` : ''}💵 Mano de obra: $${formatearMoneda(nuevosDatos.manoDeObra)}\n\n💰 TOTAL: $${formatearMoneda(nuevosDatos.total)}\n\n✨ Generando PDF...`;
+          
+          state.datosPresupuesto = nuevosDatos;
+          state.isTyping = false;
+          agregarMensaje('asistente', mensajeIA);
+          
+          setTimeout(() => {
+            state.vistaActual = 'pdf';
+            render();
+          }, 1500);
+          return;
+      }
+
+      state.datosPresupuesto = nuevosDatos;
+      state.isTyping = false;
+      agregarMensaje('asistente', mensajeIA);
+    }
+
+    function render() {
+      const app = document.getElementById('app');
+      if (state.vistaActual === 'home') app.innerHTML = renderHome();
+      else if (state.vistaActual === 'agenda') app.innerHTML = renderAgenda();
+      else if (state.vistaActual === 'finanzas') app.innerHTML = renderFinanzas();
+      else if (state.vistaActual === 'asistente') app.innerHTML = renderAsistente();
+      else if (state.vistaActual === 'pdf') app.innerHTML = renderPDF();
+    }
+
+    function renderHome() {
+      return `
+        <div class="max-w-6xl mx-auto">
+          <div class="text-center mt-8 mb-12">
+            <div class="inline-block bg-white rounded-full px-6 py-2 shadow-lg mb-4">
+              <span class="text-purple-600 font-semibold">🚀 Beta Version</span>
+            </div>
+            <h1 class="text-5xl font-bold text-gray-800 mb-3">TécnicoFlow</h1>
+            <p class="text-xl text-gray-600 mb-2">Tu asistente inteligente para gestionar tu negocio</p>
+            <p class="text-base text-gray-500">Automatiza presupuestos, agenda y finanzas en un solo lugar</p>
+          </div>
+
+          <h2 class="text-xl font-bold text-gray-800 text-center mb-4">Funcionalidades</h2>
+          <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-10">
+            <div onclick="iniciarAsistente()" class="bg-white rounded-xl shadow-md p-4 hover:shadow-lg transition cursor-pointer relative">
+              <div class="absolute top-2 right-2 bg-green-500 text-white text-xs px-2 py-1 rounded-full font-semibold">ACTIVO</div>
+              <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-3 bg-gradient-to-r from-purple-600 to-blue-600">
+                <span class="text-2xl">✨</span>
+              </div>
+              <h3 class="text-sm font-bold text-gray-800 mb-1">Presupuestos con IA</h3>
+              <p class="text-xs text-gray-600">Crea presupuestos en 4 pasos</p>
+            </div>
+            
+            <div class="bg-white rounded-xl shadow-md p-4 opacity-75 relative">
+              <div class="absolute top-2 right-2 bg-gray-800 text-white text-xs px-2 py-1 rounded-full">🔒 Pronto</div>
+              <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-3 bg-gray-200">
+                <span class="text-2xl">💬</span>
+              </div>
+              <h3 class="text-sm font-bold text-gray-800 mb-1">WhatsApp Bot</h3>
+              <p class="text-xs text-gray-600">Coordina citas automáticamente</p>
+            </div>
+
+            <div onclick="cambiarVista('agenda')" class="bg-white rounded-xl shadow-md p-4 hover:shadow-lg transition cursor-pointer">
+              <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-3 bg-gradient-to-r from-purple-600 to-blue-600">
+                <span class="text-2xl">📅</span>
+              </div>
+              <h3 class="text-sm font-bold text-gray-800 mb-1">Agenda Inteligente</h3>
+              <p class="text-xs text-gray-600">Organiza tus trabajos</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-md p-4 opacity-75 relative">
+              <div class="absolute top-2 right-2 bg-gray-800 text-white text-xs px-2 py-1 rounded-full">🔒 Pronto</div>
+              <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-3 bg-gray-200">
+                <span class="text-2xl">📍</span>
+              </div>
+              <h3 class="text-sm font-bold text-gray-800 mb-1">Optimiza Rutas</h3>
+              <p class="text-xs text-gray-600">Ahorra tiempo y combustible</p>
+            </div>
+
+            <div onclick="cambiarVista('finanzas')" class="bg-white rounded-xl shadow-md p-4 hover:shadow-lg transition cursor-pointer">
+              <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-3 bg-gradient-to-r from-purple-600 to-blue-600">
+                <span class="text-2xl">💰</span>
+              </div>
+              <h3 class="text-sm font-bold text-gray-800 mb-1">Control Financiero</h3>
+              <p class="text-xs text-gray-600">Dashboard de ingresos y gastos</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-md p-4 opacity-75 relative">
+              <div class="absolute top-2 right-2 bg-gray-800 text-white text-xs px-2 py-1 rounded-full">🔒 Pronto</div>
+              <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-3 bg-gray-200">
+                <span class="text-2xl">📊</span>
+              </div>
+              <h3 class="text-sm font-bold text-gray-800 mb-1">Analytics</h3>
+              <p class="text-xs text-gray-600">Predicciones para crecer</p>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl shadow-lg p-6 mb-10">
+            <h3 class="text-xl font-bold text-gray-800 mb-4">👤 Tus Clientes Frecuentes</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              ${state.clientesPrecargados.map(cliente => `
+                <div class="bg-gray-50 rounded-lg p-4 hover:bg-gray-100 transition">
+                  <div class="flex items-center space-x-2 mb-3">
+                    <div class="bg-blue-100 p-2 rounded-full">
+                      <span class="text-xl">👤</span>
+                    </div>
+                    <div>
+                      <p class="font-bold text-gray-800 text-sm">${cliente.nombre}</p>
+                      <p class="text-xs text-gray-500">Cliente guardado</p>
+                    </div>
+                  </div>
+                  <div class="text-xs text-gray-600 space-y-1">
+                    <p>📍 ${cliente.direccion}</p>
+                    <p>📱 ${cliente.telefono}</p>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="bg-gradient-to-r from-purple-600 to-blue-600 rounded-2xl shadow-xl p-10 text-center text-white">
+            <h2 class="text-3xl font-bold mb-3">¿Listo para crear tu primer presupuesto?</h2>
+            <p class="text-lg text-purple-100 mb-6">Solo 4 preguntas simples y menos de 2 minutos</p>
+            <button onclick="iniciarAsistente()" class="bg-white text-purple-600 px-10 py-3 rounded-xl text-lg font-bold hover:shadow-2xl transition transform hover:scale-105">
+              Comenzar Ahora →
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAgenda() {
+      const pendientes = state.trabajos.filter(t => t.estado === 'pendiente').length;
+      const confirmados = state.trabajos.filter(t => t.estado === 'confirmado').length;
+      const completados = state.trabajos.filter(t => t.estado === 'completado').length;
+
+      return `
+        <div class="max-w-4xl mx-auto">
+          <button onclick="cambiarVista('home')" class="text-purple-600 mb-4 flex items-center space-x-2 hover:text-purple-700">
+            <span>←</span><span>Volver</span>
+          </button>
+          <h1 class="text-3xl font-bold text-gray-800 mb-2">📅 Agenda Inteligente</h1>
+          <p class="text-gray-600 mb-6">Gestiona tus trabajos programados</p>
+
+          <div class="grid grid-cols-3 gap-3 mb-6">
+            <div class="bg-white rounded-xl shadow-md p-4 text-center">
+              <p class="text-2xl font-bold text-blue-600">${pendientes}</p>
+              <p class="text-xs text-gray-600">Pendientes</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-md p-4 text-center">
+              <p class="text-2xl font-bold text-green-600">${confirmados}</p>
+              <p class="text-xs text-gray-600">Confirmados</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-md p-4 text-center">
+              <p class="text-2xl font-bold text-purple-600">${completados}</p>
+              <p class="text-xs text-gray-600">Completados</p>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            ${state.trabajos.map(trabajo => `
+              <div class="bg-white rounded-xl shadow-md p-4">
+                <div class="flex justify-between items-start mb-3">
+                  <div>
+                    <h3 class="font-bold text-gray-800">${trabajo.cliente}</h3>
+                    <p class="text-sm text-gray-600">${trabajo.servicio}</p>
+                  </div>
+                  <span class="text-xs px-3 py-1 rounded-full font-semibold ${
+                    trabajo.estado === 'completado' ? 'bg-purple-100 text-purple-700' :
+                    trabajo.estado === 'confirmado' ? 'bg-green-100 text-green-700' :
+                    'bg-yellow-100 text-yellow-700'
+                  }">
+                    ${trabajo.estado === 'completado' ? '✓ Completado' :
+                      trabajo.estado === 'confirmado' ? '✓ Confirmado' : '○ Pendiente'}
+                  </span>
+                </div>
+                <div class="grid grid-cols-2 gap-3 mb-3 text-sm text-gray-600">
+                  <div>📅 ${formatearFecha(trabajo.fecha)}</div>
+                  <div>🕐 ${trabajo.hora}</div>
+                  <div class="col-span-2 text-xs">📍 ${trabajo.direccion}</div>
+                  <div>💵 $${formatearMoneda(trabajo.precio)}</div>
+                </div>
+                ${trabajo.estado !== 'completado' ? `
+                  <div class="flex space-x-2">
+                    ${trabajo.estado === 'pendiente' ? `
+                      <button onclick="cambiarEstadoTrabajo(${trabajo.id}, 'confirmado')" class="flex-1 bg-green-500 text-white py-2 rounded-lg text-sm font-semibold hover:bg-green-600">
+                        ✓ Confirmar
+                      </button>
+                    ` : ''}
+                    <button onclick="cambiarEstadoTrabajo(${trabajo.id}, 'completado')" class="flex-1 bg-purple-500 text-white py-2 rounded-lg text-sm font-semibold hover:bg-purple-600">
+                      Marcar Completado
+                    </button>
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFinanzas() {
+      const { ingresos, egresos, balance } = calcularFinanzas();
+      return `
+        <div class="max-w-4xl mx-auto">
+          <button onclick="cambiarVista('home')" class="text-purple-600 mb-4 flex items-center space-x-2 hover:text-purple-700">
+            <span>←</span><span>Volver</span>
+          </button>
+          <h1 class="text-3xl font-bold text-gray-800 mb-2">💰 Control Financiero</h1>
+          <p class="text-gray-600 mb-6">Dashboard de ingresos y egresos</p>
+
+          <div class="grid grid-cols-1 gap-3 mb-6">
+            <div class="bg-gradient-to-r from-green-500 to-green-600 text-white rounded-xl shadow-lg p-6">
+              <p class="text-sm mb-2">💵 Ingresos del Mes</p>
+              <p class="text-4xl font-bold">$${formatearMoneda(ingresos)}</p>
+            </div>
+            <div class="bg-gradient-to-r from-red-500 to-red-600 text-white rounded-xl shadow-lg p-6">
+              <p class="text-sm mb-2">📉 Egresos del Mes</p>
+              <p class="text-4xl font-bold">$${formatearMoneda(egresos)}</p>
+            </div>
+            <div class="bg-gradient-to-r ${balance >= 0 ? 'from-purple-500 to-purple-600' : 'from-gray-500 to-gray-600'} text-white rounded-xl shadow-lg p-6">
+              <p class="text-sm mb-2">⚖️ Balance</p>
+              <p class="text-4xl font-bold">$${formatearMoneda(balance)}</p>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl shadow-md p-4">
+            <h3 class="font-bold text-gray-800 mb-4">📊 Últimas Transacciones</h3>
+            <div class="space-y-3">
+              ${state.transacciones.slice().reverse().map(trans => `
+                <div class="flex justify-between items-center py-3 border-b last:border-b-0">
+                  <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-full flex items-center justify-center ${trans.tipo === 'ingreso' ? 'bg-green-100' : 'bg-red-100'}">
+                      <span class="text-lg">${trans.tipo === 'ingreso' ? '↑' : '↓'}</span>
+                    </div>
+                    <div>
+                      <p class="text-sm font-semibold text-gray-800">${trans.concepto}</p>
+                      <p class="text-xs text-gray-500">${formatearFecha(trans.fecha)}</p>
+                    </div>
+                  </div>
+                  <p class="font-bold ${trans.tipo === 'ingreso' ? 'text-green-600' : 'text-red-600'}">
+                    ${trans.tipo === 'ingreso' ? '+' : '-'}$${formatearMoneda(trans.monto)}
+                  </p>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAsistente() {
+      return `
+        <div class="max-w-3xl mx-auto">
+          <div class="bg-white rounded-2xl shadow-2xl overflow-hidden">
+            <div class="bg-gradient-to-r from-purple-600 to-blue-600 text-white p-6">
+              <div class="flex justify-between items-center">
+                <div class="flex items-center space-x-3">
+                  <span class="text-3xl">✨</span>
+                  <div>
+                    <h2 class="text-2xl font-bold">Asistente Rápido</h2>
+                    <p class="text-purple-100">Paso ${Math.min(state.paso, 4)} de 4</p>
+                  </div>
+                </div>
+                <button onclick="cambiarVista('home')" class="hover:bg-white hover:bg-opacity-20 p-2 rounded-lg transition">
+                  <span class="text-2xl">✕</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="mensajes-container" class="p-6 space-y-4 overflow-y-auto" style="height: 400px;">
+              ${state.mensajes.map(msg => `
+                <div class="flex ${msg.tipo === 'usuario' ? 'justify-end' : 'justify-start'}">
+                  <div class="${msg.tipo === 'usuario' ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-800'} rounded-2xl px-4 py-3 max-w-[80%]">
+                    <p class="text-sm whitespace-pre-line">${msg.texto}</p>
+                    <p class="text-xs opacity-70 mt-1">${msg.timestamp}</p>
+                  </div>
+                </div>
+              `).join('')}
+              ${state.isTyping ? `
+                <div class="flex justify-start">
+                  <div class="bg-gray-100 rounded-2xl px-4 py-3">
+                    <div class="flex space-x-1">
+                      <div class="w-2 h-2 bg-gray-400 rounded-full animate-pulse"></div>
+                      <div class="w-2 h-2 bg-gray-400 rounded-full animate-pulse" style="animation-delay: 0.2s"></div>
+                      <div class="w-2 h-2 bg-gray-400 rounded-full animate-pulse" style="animation-delay: 0.4s"></div>
+                    </div>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="p-6 border-t bg-gray-50">
+              <div class="flex space-x-2">
+                <input 
+                  type="text" 
+                  id="input-mensaje"
+                  value="${state.inputTexto}"
+                  placeholder="Escribe tu respuesta..."
+                  class="flex-1 px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-600"
+                  onkeydown="if(event.key==='Enter' && this.value.trim()) procesarRespuesta(this.value)"
+                  oninput="state.inputTexto = this.value; render();"
+                />
+                <button 
+                  onclick="procesarRespuesta(document.getElementById('input-mensaje').value)" 
+                  class="bg-purple-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-purple-700 transition ${!state.inputTexto.trim() ? 'opacity-50 cursor-not-allowed' : ''}"
+                >
+                  Enviar →
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="text-center mt-4 text-sm text-gray-600">
+            <p>💡 Tip: Responde de forma natural y concisa</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPDF() {
+      const datos = state.datosPresupuesto;
+      const totalMateriales = (datos.materiales || []).reduce((sum, m) => sum + m.precio, 0);
+
+      return `
+        <div class="max-w-4xl mx-auto">
+          <button onclick="cambiarVista('home')" class="text-purple-600 mb-4 flex items-center space-x-2 hover:text-purple-700">
+            <span>←</span><span>Volver al inicio</span>
+          </button>
+
+          <div class="bg-white rounded-2xl shadow-2xl overflow-hidden">
+            <div class="bg-gradient-to-r from-purple-600 to-blue-600 text-white p-8">
+              <div class="flex justify-between items-start">
+                <div>
+                  <h1 class="text-4xl font-bold mb-2">PRESUPUESTO</h1>
+                  <p class="text-purple-100">Tu Negocio Técnico</p>
+                  <p class="text-sm text-purple-200 mt-2">Buenos Aires, Argentina</p>
+                </div>
+                <div class="text-right">
+                  <p class="text-sm text-purple-200">N°</p>
+                  <p class="text-2xl font-bold">${datos.numeroPresupuesto}</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-8">
+              <div class="mb-8 grid grid-cols-2 gap-6">
+                <div>
+                  <h3 class="text-sm font-semibold text-gray-500 mb-2">CLIENTE</h3>
+                  <p class="text-lg font-bold text-gray-800">${datos.cliente}</p>
+                  <p class="text-sm text-gray-600">${datos.direccion}</p>
+                  <p class="text-sm text-gray-600">${datos.telefono}</p>
+                </div>
+                <div class="text-right">
+                  <h3 class="text-sm font-semibold text-gray-500 mb-2">DETALLES</h3>
+                  <p class="text-sm text-gray-700"><span class="font-semibold">Fecha:</span> ${datos.fechaEmision}</p>
+                  <p class="text-sm text-gray-700"><span class="font-semibold">Válido hasta:</span> ${datos.fechaVencimiento}</p>
+                  <p class="text-sm text-gray-700"><span class="font-semibold">Trabajo:</span> ${datos.tipoTrabajo}</p>
+                </div>
+              </div>
+
+              <div class="mb-8">
+                <table class="w-full">
+                  <thead>
+                    <tr class="bg-gray-100 border-b-2 border-gray-300">
+                      <th class="text-left py-3 px-4 font-semibold text-gray-700">Concepto</th>
+                      <th class="text-center py-3 px-4 font-semibold text-gray-700">Cant.</th>
+                      <th class="text-right py-3 px-4 font-semibold text-gray-700">Precio</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${(datos.materiales || []).map(material => `
+                      <tr class="border-b border-gray-200">
+                        <td class="py-3 px-4 text-gray-800">${material.nombre}</td>
+                        <td class="py-3 px-4 text-center text-gray-600">${material.cantidad}</td>
+                        <td class="py-3 px-4 text-right font-semibold text-gray-800">$${formatearMoneda(material.precio)}</td>
+                      </tr>
+                    `).join('')}
+                    <tr class="border-b border-gray-200 bg-blue-50">
+                      <td class="py-3 px-4 font-semibold text-gray-800">Mano de Obra</td>
+                      <td class="py-3 px-4 text-center text-gray-600">-</td>
+                      <td class="py-3 px-4 text-right font-semibold text-gray-800">$${formatearMoneda(datos.manoDeObra)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="border-t-2 border-gray-300 pt-6">
+                <div class="flex justify-end">
+                  <div class="w-64">
+                    ${totalMateriales > 0 ? `
+                      <div class="flex justify-between mb-2 text-gray-700">
+                        <span>Subtotal Materiales:</span>
+                        <span class="font-semibold">$${formatearMoneda(totalMateriales)}</span>
+                      </div>
+                      <div class="flex justify-between mb-2 text-gray-700">
+                        <span>Mano de Obra:</span>
+                        <span class="font-semibold">$${formatearMoneda(datos.manoDeObra)}</span>
+                      </div>
+                    ` : ''}
+                    <div class="flex justify-between pt-4 border-t-2 border-purple-600">
+                      <span class="text-xl font-bold text-gray-800">TOTAL:</span>
+                      <span class="text-2xl font-bold text-purple-600">$${formatearMoneda(datos.total)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mt-8 p-4 bg-gray-50 rounded-xl">
+                <h4 class="font-semibold text-gray-800 mb-2">Términos y Condiciones:</h4>
+                <ul class="text-sm text-gray-600 space-y-1">
+                  <li>• Presupuesto válido por 15 días</li>
+                  <li>• Seña del 50% para confirmar el trabajo</li>
+                  <li>• Garantía de 90 días sobre mano de obra</li>
+                  <li>• Formas de pago: Efectivo, Transferencia, Mercado Pago</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="bg-gray-100 p-6 text-center">
+              <p class="text-sm text-gray-600">Gracias por confiar en nuestros servicios</p>
+              <p class="text-xs text-gray-500 mt-2">Este presupuesto fue generado con TécnicoFlow</p>
+            </div>
+          </div>
+
+          <div class="mt-6 grid grid-cols-2 gap-4">
+            <button onclick="window.print()" class="bg-purple-600 text-white py-4 rounded-xl font-bold hover:bg-purple-700 transition">
+              🖨️ Imprimir PDF
+            </button>
+            <button onclick="alert('Función de WhatsApp próximamente')" class="bg-green-600 text-white py-4 rounded-xl font-bold hover:bg-green-700 transition">
+              📱 Enviar por WhatsApp
+            </button>
+          </div>
+
+          <button onclick="iniciarAsistente()" class="w-full mt-4 bg-white border-2 border-purple-600 text-purple-600 py-4 rounded-xl font-bold hover:bg-purple-50 transition">
+            Crear Otro Presupuesto
+          </button>
+        </div>
+      `;
+    }
+
+    render();
+  </script>
+</body>
+</html>
